@@ -220,6 +220,20 @@ test('bulk items preserve detail identity, merge remarks and restore this order 
   for (const quantity of [0, -1, 1.5, NaN, 2147483648]) assert.equal(invalidItemQuantity({ quantity }), true)
 })
 
+test('new DN scans and imports put affected rows first in preview order', () => {
+  const { mergeDocumentItems } = load('utils/documentItems')
+  const preview = goods_id => ({ goods: { goods_id }, quantity: 1, remark: '', error: null })
+  const add = (items, ids, mode = 'add') => mergeDocumentItems(items, ids.map(preview), mode, {}, true)
+  const ids = items => Array.from(items, item => item.goods_id)
+  const scanned = add(add(add([], [1]), [2]), [3])
+  assert.deepEqual(ids(scanned), [3, 2, 1])
+  const rescanned = add(scanned, [1])
+  assert.deepEqual(ids(rescanned), [1, 3, 2])
+  assert.equal(rescanned[0].quantity, 2)
+  assert.deepEqual(ids(add(rescanned, [4, 2, 5])), [4, 2, 5, 1, 3])
+  assert.deepEqual(ids(add(rescanned, [4, 2, 5], 'keep')), [4, 5, 1, 3, 2])
+})
+
 test('ASN measurements use unit specs for missing line totals and follow the receipt quantity', () => {
   const { asnMeasurements } = load('utils/asnMeasurements')
   const line = {

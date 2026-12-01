@@ -203,7 +203,7 @@ const addGoods = async () => {
   if (disposed || !data || warehouseId !== dn.value.warehouse_id) return
   const invalid = data.items.find((row: any) => row.error)
   if (invalid) { showToast(t(`items-import.errors.${invalid.error}`), 'error'); return }
-  const merged = mergeDocumentItems(details.value, data.items, 'add', originalQty.value)
+  const merged = mergeDocumentItems(details.value, data.items, 'add', originalQty.value, !editing.value)
   if (merged.length > 500 || merged.some(invalidItemQuantity)) { showToast(t('items-import.limit'), 'error'); return }
   details.value = merged; goodsCode.value = ''; errors.value.details = ''; await refreshAvailability()
 }
@@ -323,7 +323,7 @@ const save = async () => {
         <WButton type="submit" variant="primary" :loading="submitting" :disabled="adding || addressLoading || optionsLoading || !!optionsLoadError">{{ title }}</WButton>
       </footer>
     </form>
-    <DocumentItemsImport v-model:open="bulkOpen" kind="dn" :warehouse-id="dn.warehouse_id" :existing="details" :reserved="originalQty" @apply="items => { details = items; errors.details = '' }" />
+    <DocumentItemsImport v-model:open="bulkOpen" kind="dn" :warehouse-id="dn.warehouse_id" :existing="details" :reserved="originalQty" :recent-items-first="!editing" @apply="items => { details = items; errors.details = '' }" />
   </div>
 </template>
 

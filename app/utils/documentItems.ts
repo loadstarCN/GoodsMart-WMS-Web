@@ -27,8 +27,9 @@ export interface ItemPreview {
 
 /** Preview is read-only; preserving an existing row also preserves its remark and detail ID. */
 export function mergeDocumentItems(existing: DocumentItem[], preview: ItemPreview[], mode: 'add' | 'keep',
-  reserved: Record<string, number> = {}): DocumentItem[] {
+  reserved: Record<string, number> = {}, recentItemsFirst = false): DocumentItem[] {
   const result = existing.map((item) => ({ ...item }))
+  const recent = new Set<DocumentItem>()
   for (const row of preview) {
     if (row.error || !row.goods) continue
     const goods = row.goods
@@ -40,12 +41,15 @@ export function mergeDocumentItems(existing: DocumentItem[], preview: ItemPrevie
       current.quantity = Number(current.quantity) + Number(row.quantity)
       current.remark = [...new Set([current.remark, row.remark].filter(Boolean))].join('；')
       current.max_qty = max
+      if (recentItemsFirst) recent.add(current)
     } else {
-      result.push({ goods_id: goods.goods_id, goods: { ...goods, id: goods.goods_id }, quantity: Number(row.quantity),
-        remark: row.remark, max_qty: max })
+      const item = { goods_id: goods.goods_id, goods: { ...goods, id: goods.goods_id }, quantity: Number(row.quantity),
+        remark: row.remark, max_qty: max }
+      result.push(item)
+      if (recentItemsFirst) recent.add(item)
     }
   }
-  return result
+  return recent.size ? [...recent, ...result.filter(item => !recent.has(item))] : result
 }
 
 export function invalidItemQuantity(item: DocumentItem): boolean {

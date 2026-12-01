@@ -7,6 +7,7 @@ const props = withDefaults(defineProps<{
   warehouseId: number | null
   existing: DocumentItem[]
   reserved?: Record<string, number>
+  recentItemsFirst?: boolean
 }>(), { reserved: () => ({}) })
 const open = defineModel<boolean>('open', { default: false })
 const emit = defineEmits<{ apply: [items: DocumentItem[]] }>()
@@ -29,7 +30,7 @@ watch(file, () => { sheet.value = null; sheets.value = []; invalidate() })
 watch(inputMode, (mode) => { header.value = mode === 'file'; invalidate() })
 watch(open, () => { invalidate() })
 const goodRows = computed(() => rows.value.filter((row) => !row.error && row.goods))
-const merged = computed(() => mergeDocumentItems(props.existing, rows.value, mergeMode.value, props.reserved))
+const merged = computed(() => mergeDocumentItems(props.existing, rows.value, mergeMode.value, props.reserved, props.recentItemsFirst))
 const canApply = computed(() => !busy.value && goodRows.value.length > 0 && merged.value.length <= 500 && !merged.value.some(invalidItemQuantity))
 const columns = computed(() => [
   { key: 'lines', label: t('items-import.line'), format: (v: number[]) => v.join(', ') },
