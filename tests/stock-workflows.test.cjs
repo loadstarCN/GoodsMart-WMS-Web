@@ -17,7 +17,7 @@ function component(file, exposed, overrides = {}) {
   const route = { query: {} }
   let id = 0
   const sandbox = {
-    ...vue, console, defineProps: () => ({ kind: 'transfers' }),
+    ...vue, console, exports: {}, defineProps: () => ({ kind: 'transfers' }),
     useI18n: () => ({ t: key => key }),
     useStaffStore: () => ({ refreshed: true, hasPermission: () => true, getCurrentStaffInfo: async () => ({}) }),
     useWarehouseStore: () => warehouse,
@@ -29,10 +29,45 @@ function component(file, exposed, overrides = {}) {
     httpRequest: async () => ({ items: [], pages: 1 }),
     ...overrides,
   }
-  const code = ts.transpileModule(descriptor.scriptSetup.content + `\nglobalThis.exposed = {${exposed}}`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
+  const code = ts.transpileModule(descriptor.scriptSetup.content + `\nglobalThis.exposed = {${exposed}}`, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }).outputText
   vm.runInNewContext(code, sandbox)
   return { ...sandbox.exposed, warehouse, route }
 }
+
+test('opening a picking task shows planned locations by goods without creating a pick', async () => {
+  const task = { status: 'in_progress', dn: { details: [{ goods_id: 10 }, { goods_id: 20 }] }, task_details: [] }
+  const rows = [
+    { goods_id: 10, location_id: 7, location: 'IN-07', lot_id: null, lot_no: null, quantity: 5 },
+    { goods_id: 20, location_id: 7, location: 'IN-07', lot_id: 1, lot_no: 'A', quantity: 1 },
+    { goods_id: 20, location_id: 8, location: 'IN-08', lot_id: 2, lot_no: 'B', quantity: 3 },
+  ]
+  const calls = []
+  const ui = component('../pages/picking/detail/[id].vue', 'fetchData,suggestedLocations,shortages,savedLocations', {
+    definePageMeta: () => {}, useRoute: () => ({ params: { id: '152' } }),
+    useOptionLabel: () => ({}), useBatchSubmitKey: () => ({}),
+    httpRequest: async (url, options) => {
+      calls.push(url)
+      if (url.endsWith('/print-plan')) return { mode: 'suggestion', rows, shortages: [{ goods_id: 20, quantity: 2 }] }
+      options.onSuccess(task)
+      options.onFinally()
+      return task
+    },
+  })
+  await ui.fetchData()
+  assert.deepEqual(calls, ['/api/warehouse/picking/152', '/api/warehouse/picking/152/print-plan'])
+  assert.deepEqual(Array.from(ui.suggestedLocations.value.get(10), line => line.location), ['IN-07'])
+  assert.deepEqual(Array.from(ui.suggestedLocations.value.get(20), line => line.lot_no), ['A', 'B'])
+  assert.equal(ui.shortages.value.get(20), 2)
+  assert.equal(task.dn.details[0].location_id, undefined)
+  assert.equal(task.dn.details[0].new_picked_quantity, undefined)
+
+  task.status = 'completed'
+  task.task_details.push({ goods_id: 10, location_id: 8, location: { code: 'IN-08' }, picked_quantity: 5 })
+  await ui.fetchData()
+  assert.equal(calls.length, 3)
+  assert.equal(ui.suggestedLocations.value.size, 0)
+  assert.equal(ui.savedLocations(task.dn.details[0])[0].code, 'IN-08')
+})
 
 test('inventory capacity volumes preserve six decimals from the API and distinguish zero from unknown', () => {
   const { number } = component('reports/InventoryCapacity.vue', 'number', {
