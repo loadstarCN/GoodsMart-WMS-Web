@@ -4820,6 +4820,7 @@
     "row-count": "{count} correction rows",
     "changed-rows": "{count} rows changed",
     "received-total": "Total received",
+    "receipt-difference": "Received minus planned",
     "processed": "Processed",
     "empty": "No quantity corrections yet",
     "pending": "Correction awaiting review",

@@ -12,7 +12,7 @@ type EditableLine = SortingQuantities & {
 }
 
 const props = defineProps<{ taskId: number; warehouseId: number; line: EditableLine | null }>()
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: []; stale: [] }>()
 const open = defineModel<boolean>('open', { required: true })
 const { t } = useI18n()
 const { bizErrorMessage } = useBizError()
@@ -47,13 +47,21 @@ async function save() {
       body: {
         ...quantities.value,
         rejection_reason: quantities.value.rejected_quantity ? reason.value.trim() : '',
+        expected_rejection_reason: line.rejection_reason || '',
         expected_quantities: {
           sorted_quantity: line.sorted_quantity,
           damage_quantity: line.damage_quantity,
           rejected_quantity: line.rejected_quantity ?? 0,
         },
       },
-      onError: value => error.value = bizErrorMessage(value),
+      onError: value => {
+        error.value = bizErrorMessage(value)
+        if (value.status === 409 && value.code === 17035) {
+          showToast(error.value, 'warning')
+          open.value = false
+          emit('stale')
+        }
+      },
     })
     if (updated) {
       open.value = false

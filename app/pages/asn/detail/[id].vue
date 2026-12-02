@@ -3,6 +3,7 @@ import { countryName } from '~/data/countries'
 import type { InboundFlow } from '~/composables/asn/inboundFlow'
 import { useAsnActions } from '~/composables/asn/useAsnActions'
 import { asnMeasurements } from '~/utils/asnMeasurements'
+import { receiptDifferences } from '~/utils/sortingQuantities'
 definePageMeta({})
 const route = useRoute()
 const id = computed(() => String(route.params.id))
@@ -53,31 +54,20 @@ onMounted(load)
 onBeforeUnmount(() => { generation++ })
 const measurements = computed(() => asnMeasurements(record.value?.details ?? [], record.value?.status))
 const measureFormat = computed(() => new Intl.NumberFormat(locale.value, { maximumSignificantDigits: 15 }))
-const quantityDifferences = computed(() => {
-  const result = new Map<number, { firstRow: number; quantity: number }>()
-  if (record.value?.status !== 'completed') return result
-  for (const row of record.value.details ?? []) {
-    const previous = result.get(row.goods_id)
-    result.set(row.goods_id, {
-      firstRow: previous?.firstRow ?? row.id,
-      quantity: (previous?.quantity ?? 0) + Number(row.actual_quantity ?? 0) + Number(row.rejected_quantity ?? 0) - Number(row.quantity ?? 0),
-    })
-  }
-  return result
-})
+const quantityDifferences = computed(() => receiptDifferences(record.value?.status === 'completed' ? record.value.details ?? [] : []))
+const totalDifference = computed(() => [...quantityDifferences.value.values()].reduce((sum, row) => sum + row.quantity, 0))
 const hasQuantityDifference = computed(() => [...quantityDifferences.value.values()].some(row => row.quantity !== 0))
 const hasDamage = computed(() => record.value?.status === 'completed' && Number(record.value.total_damage_quantity) > 0)
 const hasRejection = computed(() => record.value?.status === 'completed' && Number(record.value.total_rejected_quantity) > 0)
-const hasReceiptIssue = computed(() => hasQuantityDifference.value || hasRejection.value)
 const lineDifference = (row: { id?: number; goods_id: number }) => {
   const difference = quantityDifferences.value.get(row.goods_id)
-  return row.id !== undefined && difference?.firstRow === row.id ? difference.quantity : 0
+  return row.id !== undefined && difference?.firstRow === row.id ? difference.quantity : null
 }
 const columns = computed(() => [
   { key: 'goods', label: t('asn.form-ui.goods-specs'), wrap: true },
   { key: 'quantity', label: t('asn.form-ui.expected'), type: 'qty' as const, keepZero: true, strong: true },
   { key: 'actual_quantity', label: t('sorting-quantity.received-total'), type: 'qty' as const, keepZero: true, value: (row: any) => record.value?.status === 'completed' ? row.actual_quantity : null },
-  ...(hasQuantityDifference.value ? [{ key: 'variance', label: t('operations.ui.variance'), align: 'right' as const }] : []),
+  ...(hasQuantityDifference.value ? [{ key: 'variance', label: t('sorting-quantity.receipt-difference'), align: 'right' as const }] : []),
   ...(hasDamage.value ? [
     { key: 'sorted_quantity', label: t('inventory.pending.good'), type: 'qty' as const, keepZero: true },
     { key: 'damage_quantity', label: t('inventory.pending.damaged'), type: 'qty' as const, keepZero: true },
@@ -99,7 +89,7 @@ const tone = computed(() => flow.value?.stage === 'exception' ? 'bad' : record.v
         <WButton :to="`/asn/print/${id}`" target="_blank">{{ t('button.print') }}</WButton>
         <WButton v-if="record.status === 'pending' && allowed('asn_edit')" :to="`/asn/edit/${id}`">{{ t('button.edit') }}</WButton>
         <WButton v-if="record.status === 'received' && allowed('sorting_read')" :to="`/sorting?asn_id=${id}`">{{ t('asn.operations.sorting') }}</WButton>
-        <WButton v-if="hasReceiptIssue && allowed('sorting_read')" :to="`/sorting?asn_id=${id}&has_variance=true`">{{ t('sorting-variance.follow-up') }}</WButton>
+        <WButton v-if="hasQuantityDifference && allowed('sorting_read')" :to="`/sorting?asn_id=${id}&has_variance=true`">{{ t('sorting-variance.follow-up') }}</WButton>
         <WButton variant="danger" v-if="record.status === 'pending' && allowed('asn_edit')" :disabled="busy" @click="act('close')">{{ t('button.close') }}</WButton>
         <WButton v-if="record.status === 'received' && allowed('asn_edit')" variant="text" :disabled="busy" @click="act('cancel')">{{ t('asn.operations.cancel') }}</WButton>
       </div>
@@ -121,7 +111,7 @@ const tone = computed(() => flow.value?.stage === 'exception' ? 'bad' : record.v
                 <th>{{ t('asn.form-ui.total') }}</th>
                 <td>{{ record.total_quantity }}</td>
                 <td>{{ record.status === 'completed' ? record.total_actual_quantity : '—' }}</td>
-                <td v-if="hasQuantityDifference"><WDifference :value="record.total_actual_quantity + Number(record.total_rejected_quantity || 0) - record.total_quantity" /></td>
+                <td v-if="hasQuantityDifference"><WDifference :value="totalDifference" /></td>
                 <td v-if="hasDamage">{{ record.total_sorted_quantity }}</td>
                 <td v-if="hasDamage">{{ record.total_damage_quantity }}</td>
                 <td v-if="hasRejection">{{ record.total_rejected_quantity }}</td>

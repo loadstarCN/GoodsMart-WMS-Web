@@ -7,6 +7,20 @@ export const sortingQuantityFields = [
 export type SortingQuantityKey = (typeof sortingQuantityFields)[number]['key']
 export type SortingQuantities<T = number> = Record<SortingQuantityKey, T>
 
+type ReceiptLine = { id: number; goods_id: number; quantity: number; actual_quantity: number | null }
+
+export function receiptDifferences(lines: ReceiptLine[]) {
+  const result = new Map<number, { firstRow: number; quantity: number }>()
+  for (const line of lines) {
+    const previous = result.get(line.goods_id)
+    result.set(line.goods_id, {
+      firstRow: previous?.firstRow ?? line.id,
+      quantity: (previous?.quantity ?? 0) + (line.actual_quantity ?? 0) - line.quantity,
+    })
+  }
+  return result
+}
+
 export type SortingLotQuantity = {
   goods_id: number
   lot_id: number | null

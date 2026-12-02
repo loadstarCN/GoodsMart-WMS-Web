@@ -69,6 +69,45 @@ test('opening a picking task shows planned locations by goods without creating a
   assert.equal(ui.savedLocations(task.dn.details[0])[0].code, 'IN-08')
 })
 
+test('receipt differences count accepted stock and the correction form can record the first rejection', async () => {
+  const source = fs.readFileSync(path.join(__dirname, '../app/utils/sortingQuantities.ts'), 'utf8')
+  const quantities = {}
+  vm.runInNewContext(ts.transpileModule(source, { compilerOptions: {
+    module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
+  } }).outputText, { exports: quantities })
+  const line = { id: 3, goods_id: 7, quantity: 10, actual_quantity: 10 }
+  const calls = []
+  const ui = component('../pages/sorting/detail/[id].vue',
+    'itemData,loading,goodsColumns,correctionSnapshot,startCorrection,displayRows,changeCorrection,variance,correctionReason,submitCorrections', {
+      require: id => { assert.equal(id, '~/utils/sortingQuantities'); return quantities },
+      definePageMeta: () => {}, useRoute: () => ({ params: { id: '5' } }), useOptionLabel: () => ({}),
+      useBatchSubmitKey: () => ({ clear() {}, take: () => 'request-1' }),
+      useStaffStore: () => ({ refreshed: true, staffInfo: {}, hasPermission: () => true }),
+      httpRequest: async (url, options) => { calls.push({ url, body: options.body }); return {} },
+    })
+  ui.itemData.value = { status: 'completed', warehouse_id: 1, total_rejected_quantity: 0, asn: { details: [line] } }
+  ui.loading.value = false
+  assert.equal(ui.goodsColumns.value.some(column => column.key === 'rejected'), false)
+  ui.correctionSnapshot.value = { bulk_supported: true, corrections: [], rows: [{
+    goods_id: 7, lot_id: null, lot_no: null,
+    quantities: { sorted_quantity: 10, damage_quantity: 0, rejected_quantity: 0 },
+  }] }
+  ui.startCorrection()
+  assert.equal(ui.goodsColumns.value.some(column => column.key === 'rejected'), true)
+  const row = ui.displayRows.value[0]
+  ui.changeCorrection(row.correction, 'sorted_quantity', 8)
+  ui.changeCorrection(row.correction, 'rejected_quantity', 2)
+  assert.equal(ui.variance(row), -2)
+  ui.correctionReason.value = 'Two units were refused'
+  await ui.submitCorrections()
+  assert.equal(calls[0].url, '/api/warehouse/sorting/5/quantity-corrections')
+  assert.equal(calls[0].body.rows[0].after.rejected_quantity, 2)
+  ui.itemData.value.asn.details[0].actual_quantity = 8
+  ui.itemData.value.asn.details[0].rejected_quantity = 2
+  assert.equal(ui.variance(ui.displayRows.value[0]), -2)
+  assert.equal(quantities.receiptDifferences(ui.itemData.value.asn.details).get(7).quantity, -2)
+})
+
 test('inventory capacity volumes preserve six decimals from the API and distinguish zero from unknown', () => {
   const { number } = component('reports/InventoryCapacity.vue', 'number', {
     useI18n: () => ({ t: key => key, locale: vue.ref('zh-CN') }),

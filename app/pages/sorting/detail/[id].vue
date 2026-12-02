@@ -4,7 +4,7 @@ import CompactFlow from '~/components/operations/CompactFlow.vue'
 import SortingCorrections from '~/components/sorting/SortingCorrections.vue'
 import SortingRecordEditor from '~/components/sorting/SortingRecordEditor.vue'
 import {
-  emptySortingQuantities, sameSortingQuantities, validSortingQuantities,
+  emptySortingQuantities, receiptDifferences, sameSortingQuantities, validSortingQuantities,
   type SortingCorrectionSnapshot, type SortingLotQuantity, type SortingQuantities, type SortingQuantityKey,
 } from '~/utils/sortingQuantities'
 const staff=useStaffStore()
@@ -484,16 +484,24 @@ function received(row: Record<string, any>) {
   }
   return saved(row, 'sorted_quantity') + saved(row, 'damage_quantity')
 }
+const completedDifferences = computed(() => receiptDifferences(
+  itemData.value?.status === 'completed' ? itemData.value.asn?.details ?? [] : [],
+))
 function variance(row: Record<string, any>) {
   if (row.correction) {
     const rows = correctionDraft.value?.get(row.goods_id) ?? []
     if (row.extraLot || !rows.every(lot => validSortingQuantities(lot.after))) return null
-    const handled = rows.reduce((total, lot) => total + Number(lot.after.sorted_quantity)
-      + Number(lot.after.damage_quantity) + Number(lot.after.rejected_quantity), 0)
-    return handled - row.quantity
+    const received = rows.reduce((total, lot) => total + Number(lot.after.sorted_quantity) + Number(lot.after.damage_quantity), 0)
+    return received - row.quantity
   }
-  return saved(row,'sorted_quantity')+saved(row,'damage_quantity')+Number(row.new_sorted_quantity||0)
-    +Number(row.new_damage_quantity||0)+saved(row,'rejected_quantity')+Number(row.new_rejected_quantity||0)-row.quantity
+  if (itemData.value?.status === 'completed') {
+    const difference = completedDifferences.value.get(row.goods_id)
+    return difference && difference.firstRow === row.id ? difference.quantity : null
+  }
+  if (itemData.value?.status !== 'in_progress' || firstLineByGoods.value.get(row.goods_id) !== row.id) return null
+  const draftReceived = itemData.value.asn.details.reduce((sum: number, line: any) => line.goods_id === row.goods_id
+    ? sum + Number(line.new_sorted_quantity || 0) + Number(line.new_damage_quantity || 0) : sum, 0)
+  return saved(row, 'sorted_quantity') + saved(row, 'damage_quantity') + draftReceived - (plannedByGoods.value.get(row.goods_id) ?? 0)
 }
 
 const goodsColumns = computed(() => {
@@ -508,12 +516,12 @@ const goodsColumns = computed(() => {
       { key: 'sorted', label: t('inventory.pending.good'), type: 'qty' as const },
       { key: 'damaged', label: t('inventory.pending.damaged'), type: 'qty' as const },
     ] : []),
-    ...(hasRejection ? [{ key: 'rejected', label: t('receiving-exceptions.rejected'), type: 'qty' as const }] : []),
+    ...(hasRejection || correctionDraft.value ? [{ key: 'rejected', label: t('receiving-exceptions.rejected'), type: 'qty' as const }] : []),
     ...(active && canEdit.value ? [
       { key: 'new_sorted', label: t('operations.ui.new-good') },
       { key: 'new_damage', label: t('operations.ui.new-damage') },
     ] : []),
-    { key: 'variance', label: t('operations.ui.variance'), type: 'qty' as const },
+    { key: 'variance', label: t('sorting-quantity.receipt-difference'), type: 'qty' as const },
   ]
 })
 useHead({title:()=>`SORT-${taskId}`})
@@ -558,7 +566,7 @@ useHead({title:()=>`SORT-${taskId}`})
   ref="correctionHistory" :task-id="Number(taskId)" :warehouse-id="itemData.warehouse_id"
   :lines="itemData.asn?.details || []" :editing="!!correctionDraft" @loaded="correctionSnapshot = $event" @approved="fetchData" />
 <SortingRecordEditor v-if="itemData.status === 'in_progress'" v-model:open="recordEditorOpen"
-  :task-id="Number(taskId)" :warehouse-id="itemData.warehouse_id" :line="recordToEdit" @saved="fetchData" />
+  :task-id="Number(taskId)" :warehouse-id="itemData.warehouse_id" :line="recordToEdit" @saved="fetchData" @stale="fetchData" />
 <WCard v-if="supportsVarianceReview && itemData.has_variance" class="sorting-review">
   <h3>{{ t('sorting-variance.follow-up') }}</h3>
   <WStatus :tone="itemData.variance_resolved_at ? 'ok' : 'warn'">

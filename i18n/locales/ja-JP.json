@@ -4820,6 +4820,7 @@
     "row-count": "数量訂正 {count} 行",
     "changed-rows": "{count} 行を変更",
     "received-total": "実入荷合計",
+    "receipt-difference": "実入荷数と予定数の差",
     "processed": "処理済み",
     "empty": "数量訂正の履歴はありません",
     "pending": "承認待ちの訂正",

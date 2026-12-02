@@ -4820,6 +4820,7 @@
     "row-count": "{count} 行数量更正",
     "changed-rows": "已修改 {count} 行",
     "received-total": "实收合计",
+    "receipt-difference": "实收与计划差额",
     "processed": "已处理",
     "empty": "暂无数量更正记录",
     "pending": "待审核更正",
