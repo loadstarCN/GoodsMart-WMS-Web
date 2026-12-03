@@ -34,6 +34,44 @@ function component(file, exposed, overrides = {}) {
   return { ...sandbox.exposed, warehouse, route }
 }
 
+test('remote combobox cannot accept an old match during debounce or after clearing the query', async () => {
+  const pending = new Map()
+  let timer
+  const model = vue.ref(null)
+  const ui = component('w/WCombobox.vue', 'runSearch,onKeydown,open,filtered,loading', {
+    defineModel: () => model, defineEmits: () => () => {}, defineExpose() {},
+    useWField: () => null, useId: () => 'combo', useTemplateRef: () => vue.ref(null),
+    withDefaults: () => ({
+      options: [], minChars: 1, search: query => new Promise(resolve => pending.set(query, resolve)),
+    }),
+    setTimeout: fn => { timer = fn; return 1 }, clearTimeout() {},
+  })
+  const enter = () => ui.onKeydown({ key: 'Enter', preventDefault() {} })
+  ui.open.value = true
+  ui.runSearch('first')
+  const first = timer()
+  pending.get('first')([{ value: 1, label: 'First' }])
+  await first
+  await vue.nextTick()
+  ui.runSearch('second')
+  enter()
+  assert.equal(model.value, null)
+  const second = timer()
+  ui.runSearch('')
+  pending.get('second')([{ value: 2, label: 'Second' }])
+  await second
+  assert.equal(ui.filtered.value.length, 0)
+  ui.runSearch('third')
+  const third = timer()
+  pending.get('third')([{ value: 3, label: 'Third' }])
+  await third
+  await vue.nextTick()
+  ui.onKeydown({ key: 'Enter', isComposing: true })
+  assert.equal(model.value, null)
+  enter()
+  assert.equal(model.value, 3)
+})
+
 test('opening a picking task shows planned locations by goods without creating a pick', async () => {
   const task = { status: 'in_progress', dn: { details: [{ goods_id: 10 }, { goods_id: 20 }] }, task_details: [] }
   const rows = [
@@ -42,7 +80,7 @@ test('opening a picking task shows planned locations by goods without creating a
     { goods_id: 20, location_id: 8, location: 'IN-08', lot_id: 2, lot_no: 'B', quantity: 3 },
   ]
   const calls = []
-  const ui = component('../pages/picking/detail/[id].vue', 'fetchData,suggestedLocations,shortages,savedLocations', {
+  const ui = component('../pages/picking/detail/[id].vue', 'fetchData,suggestedLocations,shortages,savedLocations,selectedLocation,addLocation,resetTask,overLocationStock', {
     definePageMeta: () => {}, useRoute: () => ({ params: { id: '152' } }),
     useOptionLabel: () => ({}), useBatchSubmitKey: () => ({}),
     httpRequest: async (url, options) => {
@@ -61,6 +99,23 @@ test('opening a picking task shows planned locations by goods without creating a
   assert.equal(task.dn.details[0].location_id, undefined)
   assert.equal(task.dn.details[0].new_picked_quantity, undefined)
 
+  const row = task.dn.details[0]
+  row.quantity = 10
+  row.new_picked_quantity = 3
+  const source = { location_id: 7, location: { code: 'IN-07' }, lot_id: 2, quantity: 8 }
+  ui.selectedLocation.value = source
+  ui.addLocation(row)
+  assert.equal(row.new_picked_quantity, 3)
+  ui.selectedLocation.value = { ...source, quantity: 2 }
+  ui.addLocation(row)
+  assert.equal(ui.overLocationStock(row), true)
+  ui.resetTask()
+  assert.equal(row.location_id, undefined)
+  assert.equal(row.lot_id, undefined)
+  ui.selectedLocation.value = source
+  ui.addLocation(row)
+  assert.equal(row.new_picked_quantity, 8)
+  ui.resetTask()
   task.status = 'completed'
   task.task_details.push({ goods_id: 10, location_id: 8, location: { code: 'IN-08' }, picked_quantity: 5 })
   await ui.fetchData()

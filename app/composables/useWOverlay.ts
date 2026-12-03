@@ -34,7 +34,7 @@ export function useWOverlay(open: Ref<boolean>, panel: Ref<HTMLElement | null | 
       .filter((el) => el.offsetParent !== null || el === document.activeElement)
 
   const onKeydown = (event: KeyboardEvent) => {
-    if (stack[stack.length - 1] !== token) return
+    if (event.isComposing || event.keyCode === 229 || stack[stack.length - 1] !== token) return
     // A confirmation opened from a drawer owns keyboard focus until it closes.
     if (document.querySelector('.swal2-container .swal2-popup')) return
     if (event.key === 'Escape') {

@@ -38,6 +38,7 @@ const props = withDefaults(defineProps<{
   size?: 'md' | 'sm'
   invalid?: boolean
   disabled?: boolean
+  loading?: boolean
   id?: string
   ariaLabel?: string
   ariaLabelledby?: string
@@ -74,7 +75,8 @@ const query = ref('')
 /** 用户正在输入（显示 query 而不是选中项的文字） */
 const typing = ref(false)
 const active = ref(-1)
-const loading = ref(false)
+const searching = ref(false)
+const loading = computed(() => !!props.loading || searching.value)
 const remoteOptions = shallowRef<WComboboxOption<T>[]>([])
 /** 选过的项（远程结果换了之后仍能显示） */
 const remembered = shallowRef<WComboboxOption<T> | null>(null)
@@ -94,6 +96,7 @@ const selected = computed<WComboboxOption<T> | null>(() => {
 
 const normalize = (text: string) => text.trim().toLowerCase()
 const filtered = computed(() => {
+  if (props.loading) return []
   if (props.search) return remoteOptions.value
   const q = normalize(query.value)
   const list = q && typing.value
@@ -108,21 +111,22 @@ const showSecondLine = computed(() => props.twoLine && !typing.value && !!select
 const runSearch = (q: string) => {
   if (!props.search) return
   if (timer) clearTimeout(timer)
+  const seq = ++searchSeq
+  remoteOptions.value = []
+  active.value = -1
   if (q.trim().length < props.minChars) {
-    remoteOptions.value = []
-    loading.value = false
+    searching.value = false
     return
   }
-  loading.value = true
+  searching.value = true
   timer = setTimeout(async () => {
-    const seq = ++searchSeq
     try {
       const result = await props.search!(q.trim())
       if (seq === searchSeq) remoteOptions.value = result
     } catch {
       if (seq === searchSeq) remoteOptions.value = []
     } finally {
-      if (seq === searchSeq) loading.value = false
+      if (seq === searchSeq) searching.value = false
     }
   }, 250)
 }
@@ -155,7 +159,7 @@ const closeList = (restore = true) => {
 }
 
 const choose = (option: WComboboxOption<T> | null) => {
-  if (option?.disabled) return
+  if (props.disabled || option?.disabled || (option && loading.value)) return
   remembered.value = option
   model.value = option ? option.value : null
   emit('select', option)
@@ -192,6 +196,7 @@ const move = (step: number) => {
   scrollActive()
 }
 const onKeydown = (event: KeyboardEvent) => {
+  if (event.isComposing || event.keyCode === 229) return
   if (event.key === 'ArrowDown') { event.preventDefault(); move(1) }
   else if (event.key === 'ArrowUp') { event.preventDefault(); move(-1) }
   else if (event.key === 'Enter') {
@@ -240,14 +245,14 @@ defineExpose({ focus: () => input.value?.focus() })
       <input ref="input" :id="inputId" class="w-combo__input" type="text" role="combobox" autocomplete="off"
         :aria-label="ariaLabel" :aria-labelledby="ariaLabelledby"
         :value="displayValue" :placeholder="placeholder" :disabled="disabled" :aria-expanded="open"
-        :aria-controls="listId" aria-autocomplete="list" :aria-activedescendant="open && active >= 0 ? optionId(active) : undefined"
+        :aria-controls="listId" :aria-busy="loading || undefined" aria-autocomplete="list" :aria-activedescendant="open && active >= 0 ? optionId(active) : undefined"
         :aria-invalid="isInvalid || undefined" :aria-describedby="field?.describedBy.value"
         :aria-required="field?.required.value || undefined" @input="onInput" @keydown="onKeydown" @focus="onFocus"
         @blur="onBlur" @click="openList">
       <span v-if="showSecondLine" class="w-combo__second" aria-hidden="true">{{ selected?.description }}</span>
       <span v-if="loading && open" class="w-combo__spinner" aria-hidden="true" />
-      <button v-if="clearable && selected && !disabled" type="button" class="w-combo__clear" tabindex="-1"
-        :aria-label="t('w.input.clear')" @mousedown.stop.prevent="clear">
+      <button v-if="clearable && selected && !disabled" type="button" class="w-combo__clear"
+        :aria-label="t('w.input.clear')" @mousedown.stop.prevent @click.stop="clear">
         <WIcon name="close" :size="12" :stroke-width="2.4" />
       </button>
       <WIcon class="w-combo__chevron" name="chevron-down" :size="14" :stroke-width="2" />
@@ -346,6 +351,7 @@ defineExpose({ focus: () => input.value?.focus() })
   color: var(--w-text-3);
   cursor: pointer;
 }
+.w-combo__clear:focus-visible { outline: none; box-shadow: var(--w-focus-ring); }
 .w-combo__clear:hover { background: var(--w-surface-2); color: var(--w-text-1); }
 .w-combo__spinner {
   width: 14px;

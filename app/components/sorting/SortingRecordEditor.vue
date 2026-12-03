@@ -28,12 +28,21 @@ watch(open, value => {
   error.value = ''
 })
 
-const canSave = computed(() => {
+const submittedReason = computed(() => quantities.value.rejected_quantity ? reason.value.trim() : '')
+const dirty = computed(() => {
   const line = props.line
-  return !!line && validSortingQuantities(quantities.value)
-    && (!quantities.value.rejected_quantity || !!reason.value.trim())
-    && (!sameSortingQuantities(quantities.value, line) || reason.value.trim() !== (line.rejection_reason || ''))
+  if (!open.value || !line) return false
+  const original = { ...line, rejected_quantity: line.rejected_quantity ?? 0 }
+  const originalReason = original.rejected_quantity ? (line.rejection_reason || '').trim() : ''
+  return !sameSortingQuantities(quantities.value, original) || submittedReason.value !== originalReason
 })
+const canSave = computed(() => dirty.value && validSortingQuantities(quantities.value)
+  && (!quantities.value.rejected_quantity || !!submittedReason.value))
+const confirmLeave = useUnsavedForm(() => dirty.value || busy.value, () => busy.value)
+
+async function closeEditor() {
+  if (await confirmLeave()) open.value = false
+}
 
 async function save() {
   const line = props.line
@@ -46,7 +55,7 @@ async function save() {
       headers: warehouseHeaders(props.warehouseId),
       body: {
         ...quantities.value,
-        rejection_reason: quantities.value.rejected_quantity ? reason.value.trim() : '',
+        rejection_reason: submittedReason.value,
         expected_rejection_reason: line.rejection_reason || '',
         expected_quantities: {
           sorted_quantity: line.sorted_quantity,
@@ -74,7 +83,7 @@ async function save() {
 </script>
 
 <template>
-  <WModal v-model:open="open" :title="t('sorting-quantity.edit')" :closable="!busy" :close-on-backdrop="!busy">
+  <WModal :open="open" @update:open="closeEditor" :title="t('sorting-quantity.edit')" :closable="!busy" :close-on-backdrop="!busy">
     <form class="sorting-record-editor" @submit.prevent="save">
       <div><strong>{{ line?.goods?.name }}</strong><template v-if="line?.lot_no"> · {{ line.lot_no }}</template></div>
       <WAlert v-if="error" tone="block" :title="error" />
@@ -83,7 +92,7 @@ async function save() {
         <WTextarea v-model="reason" :maxlength="500" :disabled="busy" required />
       </WField>
       <div class="sorting-record-editor-actions">
-        <WButton type="button" :disabled="busy" @click="open = false">{{ t('button.cancel') }}</WButton>
+        <WButton type="button" :disabled="busy" @click="closeEditor">{{ t('button.cancel') }}</WButton>
         <WButton type="submit" variant="primary" :disabled="!canSave || busy" :loading="busy">{{ t('button.save') }}</WButton>
       </div>
     </form>

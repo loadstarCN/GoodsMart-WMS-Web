@@ -142,6 +142,9 @@ const fetchData = async () => {
 
 
 
+const overLocationStock = (row: { new_picked_quantity?: number; location_available_quantity?: number }) =>
+  row.location_available_quantity != null && Number(row.new_picked_quantity) > row.location_available_quantity;
+
 const addPickedQTY = (item:any) => {
     const remaining = Math.max(
       0,
@@ -158,6 +161,13 @@ const addPickedQTY = (item:any) => {
 const resetTask = () => {
     (itemData.value?.dn?.details || []).forEach((item:any) => {
         item.new_picked_quantity = undefined;
+        if (item.location_available_quantity != null) {
+            delete item.location_available_quantity;
+            delete item.location;
+            delete item.location_id;
+            delete item.lot_id;
+            delete item.lot_no;
+        }
     });
 };
 
@@ -370,23 +380,20 @@ const addLocation = (item:any) => {
   item.lot_no = selectedLocation.value.lot_no;
   item.location = selectedLocation.value.location;
   item.location_available_quantity = Number(selectedLocation.value.quantity) || 0;
-  const remaining = Math.max(
-    0,
-    Number(item.quantity || 0)
-      - Number(item.picked_quantity || 0)
-      - Number(item.old_picked_quantity || 0),
-  );
-  item.new_picked_quantity = Math.min(
-    remaining,
-    item.location_available_quantity,
-  );
+  if (item.new_picked_quantity == null || item.new_picked_quantity === '') {
+    addPickedQTY(item);
+  }
   selectedLocation.value = null;
 };
 
 
 
 // 删除Item
-const deleteDetailItem = async (item_id:Number) => {
+const deleteDetailItem = async (item_id: number) => {
+    if (hasUnsavedChanges.value) {
+        showToast(t('action-results.save-or-reset-entry'), 'warning')
+        return
+    }
     const confirm = await showConfirm(t('action-results.delete-confirm-title'), t('action-results.delete-confirm', { entity: t('common.fields.task-details') }),t('button.confirm'),t('button.cancel'));
     if (confirm) {
         await httpRequest(`/api/warehouse/picking/${taskId}/details/${item_id}`, {
@@ -422,7 +429,26 @@ const locationValue=computed({get:()=>selectedLocation.value?.id??null,set:value
 const chooseLocation=(row:any)=>{if(!canEdit.value||submitting.value||actionBusy.value)return;locationSelectedOptions.value=[];addLocationFn(row);locationOpen.value=true}
 const confirmLocation=()=>{if(!canEdit.value||isLoading.value||locationError.value||!selectedLocation.value)return;addLocation(currentItem.value);locationOpen.value=false}
 watch(locationOpen, open => { if(!open){locationGeneration++;isLoading.value=false;selectedLocation.value=null} })
-const goodsColumns=computed(()=>[{key:'location',label:t('nav.location')},{key:'goods',label:t('nav.goods'),wrap:true},{key:'quantity',label:t('common.quantities.expected'),type:'qty' as const},{key:'processed',label:t('common.quantities.picked'),type:'qty' as const},{key:'entry',label:t('operations.ui.this-entry')}])
+const narrow = ref(false)
+let narrowQuery: MediaQueryList | undefined
+const updateWidth = () => { narrow.value = narrowQuery?.matches ?? false }
+onMounted(() => {
+  narrowQuery = window.matchMedia('(max-width: 800px)')
+  updateWidth()
+  narrowQuery.addEventListener('change', updateWidth)
+})
+onBeforeUnmount(() => narrowQuery?.removeEventListener('change', updateWidth))
+
+const goodsColumns = computed(() => {
+  const location = { key: 'location', label: t('nav.location') }
+  const goods = { key: 'goods', label: t('nav.goods'), wrap: true }
+  return [
+    ...(narrow.value ? [goods, location] : [location, goods]),
+    { key: 'quantity', label: t('common.quantities.expected'), type: 'qty' as const },
+    { key: 'processed', label: t('common.quantities.picked'), type: 'qty' as const },
+    { key: 'entry', label: t('operations.ui.this-entry') },
+  ]
+})
 useHead({title:()=>`PICK-${taskId}`})
 </script>
 <template><div class="w-picking-detail w-scope"><header><nav><NuxtLink class="w-sort-muted" to="/picking">{{t('nav.picking')}}</NuxtLink><span>/</span><span>PICK-{{taskId}}</span></nav><div class="w-sort-heading"><h1>PICK-{{taskId}}</h1><WStatus v-if="itemData" :tone="itemData.status==='completed'?'ok':itemData.status==='in_progress'?'warn':'none'">{{t('common.status.'+itemData.status.replaceAll('_','-'))}}</WStatus><NuxtLink v-if="itemData" :to="'/picking/route/'+taskId" class="w-sort-link">{{t('pick-route.title')}}</NuxtLink><NuxtLink v-if="itemData" :to="'/picking/print/'+taskId" class="w-sort-link">{{t('button.print-to-pdf')}}</NuxtLink></div><div v-if="itemData" class="w-sort-meta"><NuxtLink v-if="allowed('dn_read')" class="w-sort-link" :to="'/dn/detail/'+itemData.dn_id">DN-{{itemData.dn_id}}</NuxtLink><span v-else>DN-{{itemData.dn_id}}</span><span>{{itemData.dn?.recipient?.name}}</span><span>{{$dayjs(itemData.started_at,undefined,itemData)}}</span></div></header><CompactFlow v-if="itemData" :key="itemData.status" :document-id="itemData.dn_id" kind="dn" current="picking" /><PickingPrintHistory v-if="itemData" :records="itemData.print_requests||[]" :document="itemData"/><WAlert v-if="loadError" tone="block" :title="loadError"><template #actions><WButton @click="fetchData">{{t('dn.list.retry')}}</WButton></template></WAlert><WCard v-if="loading&&!itemData"><WEmptyState :title="t('common.status.loading')" /></WCard><div v-if="itemData" class="w-sort-layout"><div class="w-sort-main"><WCard flush><div class="w-sort-section"><div class="w-sort-section-heading"><h2>{{t('nav.goods')}} <small>{{itemData.dn?.details?.length}}</small></h2><span>{{t('common.quantities.picked')}} <strong>{{itemData.total_picked_quantity}}</strong> / {{itemData.expected_quantity}}</span></div><progress :value="itemData.total_picked_quantity" :max="Math.max(1,itemData.expected_quantity)" :aria-label="t('operations.ui.progress')" /></div>
@@ -430,13 +456,32 @@ useHead({title:()=>`PICK-${taskId}`})
         {{ planError }}
         <template #actions><WButton @click="loadSuggestions">{{ t('dn.list.retry') }}</WButton></template>
       </WAlert>
-      <WTable :columns="goodsColumns" :rows="itemData.dn?.details||[]" inset><template #cell-goods="{row}"><GoodsIdentity :goods="row.goods"><NuxtLink v-if="allowed('goods_read')" class="w-sort-goods" :to="'/goods/detail/'+row.goods_id">{{row.goods?.name}}</NuxtLink><span v-else class="w-sort-goods">{{row.goods?.name}}</span><span class="w-sort-sub">{{row.goods?.code}}</span><span class="w-sort-sub">{{row.remark}}</span></GoodsIdentity></template><template #cell-processed="{row}">{{saved(row)}}</template><template #cell-entry="{row}"><WInput v-if="itemData.status==='in_progress'&&canEdit" v-model.number="row.new_picked_quantity" type="number" min="0" step="1" size="sm" align="right" :aria-label="row.goods?.code+' '+t('operations.ui.this-entry')" :disabled="submitting||actionBusy" /><span v-else>—</span></template><template #cell-location="{ row }">
+      <WTable :class="{ 'picking-cards': narrow }" :columns="goodsColumns" :rows="itemData.dn?.details||[]" inset><template #cell-goods="{row}"><GoodsIdentity :goods="row.goods"><NuxtLink v-if="allowed('goods_read')" class="w-sort-goods" :to="'/goods/detail/'+row.goods_id">{{row.goods?.name}}</NuxtLink><span v-else class="w-sort-goods">{{row.goods?.name}}</span><span class="w-sort-sub">{{row.goods?.code}}</span><span class="w-sort-sub">{{row.remark}}</span></GoodsIdentity></template>
+        <template #cell-quantity="{column, display}">
+          <span v-if="narrow" class="pick-field-label">{{ column.label }}</span>
+          <span :class="{ 'w-table__faint': display.muted }">{{ display.text }}</span>
+        </template>
+        <template #cell-processed="{row, column}">
+          <span v-if="narrow" class="pick-field-label">{{ column.label }}</span>{{ saved(row) }}
+        </template>
+        <template #cell-entry="{row, column}">
+          <span v-if="narrow" class="pick-field-label">{{ column.label }}</span><WInput v-if="itemData.status==='in_progress'&&canEdit" v-model.number="row.new_picked_quantity" type="number" min="0" step="1" size="sm" align="right" :max="row.location_available_quantity"
+            :invalid="overLocationStock(row)" :aria-describedby="overLocationStock(row) ? 'pick-stock-' + row.id : undefined"
+            :aria-label="row.goods?.code+' '+t('operations.ui.this-entry')" :disabled="submitting||actionBusy" /><span v-else>—</span>
+          <span v-if="overLocationStock(row)" :id="'pick-stock-' + row.id" class="w-sort-sub pick-stock-error" role="status">
+            {{ t('error.pick-location-available', { count: row.location_available_quantity }) }}
+          </span>
+        </template><template #cell-location="{ row }">
+          <span v-if="narrow" class="pick-field-label">{{ t('nav.location') }}</span>
           <div class="w-location-action">
             <div>
               <span v-if="row.location" class="w-location-code">{{ row.location.code }}<template v-if="row.lot_no"> / {{ row.lot_no }}</template></span>
-              <span v-for="location in savedLocations(row)" :key="location.code" class="w-sort-sub">
-                {{ t('common.quantities.picked') }} · {{ location.code }} × {{ location.quantity }}
-              </span>
+              <component :is="narrow ? 'details' : 'div'" v-if="savedLocations(row).length">
+                <summary v-if="narrow" class="w-sort-sub">{{ t('operations.ui.picking-records') }}</summary>
+                <span v-for="location in savedLocations(row)" :key="location.code" class="w-sort-sub">
+                  {{ t('common.quantities.picked') }} · {{ location.code }} × {{ location.quantity }}
+                </span>
+              </component>
               <template v-if="openTask && !row.location">
                 <template v-if="suggestedLocations.has(row.goods_id)">
                   <span class="w-sort-sub">{{ t('pick-print.suggestion') }}</span>
@@ -462,4 +507,34 @@ useHead({title:()=>`PICK-${taskId}`})
 .w-location-action :deep(.w-btn:hover:not(:disabled)){border-color:var(--w-sel);background:var(--w-sel-soft)}
 
 .w-picking-detail{display:flex;flex-direction:column;gap:24px}.w-picking-detail header{display:flex;flex-direction:column;gap:8px}.w-picking-detail nav{display:flex;gap:8px;color:var(--w-text-2);font-size:13px;line-height:20px}.w-sort-muted{color:var(--w-text-3);text-decoration:none}.w-sort-heading{display:flex;gap:12px;align-items:center}.w-sort-heading h1{margin:0;font-size:24px;line-height:32px;font-weight:600}.w-sort-meta{display:flex;flex-wrap:wrap;gap:4px 24px;font-size:13px;color:var(--w-text-3)}.w-sort-link{color:var(--w-link);text-decoration:none}.w-sort-layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:16px;align-items:start}.w-sort-main,.w-sort-layout aside{min-width:0;display:flex;flex-direction:column;gap:16px}.w-sort-section{padding:16px 24px;display:flex;flex-direction:column;gap:12px}.w-sort-section-heading{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px}.w-picking-detail h2{margin:0;font-size:16px;line-height:24px;font-weight:600}.w-picking-detail small{font-size:13px;font-weight:400;color:var(--w-text-3)}.w-sort-section progress{width:100%;height:6px;border:0;border-radius:6px;overflow:hidden}.w-sort-section progress::-webkit-progress-bar{background:#EDEFF3}.w-sort-section progress::-webkit-progress-value{background:#7855FE}.w-sort-main :deep(.w-table){min-width:780px}.w-sort-main :deep(.w-table td){padding-top:14px;padding-bottom:14px;vertical-align:top}.w-sort-main :deep(.w-input){min-width:64px;max-width:88px}.w-sort-goods{color:var(--w-text-1);font-size:14px;font-weight:500;text-decoration:none}.w-sort-sub{display:block;font-size:12px;line-height:18px;color:var(--w-text-3);margin-top:4px}.w-sort-warning{color:#B87400}.w-sort-main footer{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding:16px 24px;border-top:1px solid var(--w-border)}.w-sort-main footer>span{margin-right:auto}.w-sort-layout aside :deep(.w-card__body){padding:16px 20px 20px}.w-sort-layout h3{margin:0 0 10px;font-size:14px;line-height:22px;font-weight:600}.w-sort-layout dl{display:grid;grid-template-columns:72px minmax(0,1fr);gap:6px;font-size:13px;line-height:20px;margin:0}.w-sort-layout dt{color:var(--w-text-3);font-weight:400}.w-sort-layout dd{margin:0;overflow-wrap:anywhere}.w-sort-records{list-style:none;margin:0;padding:0}.w-sort-records li{padding:12px 0;border-top:1px solid var(--w-line);font-size:13px}.w-sort-record-line{display:flex;align-items:center;gap:8px;justify-content:space-between;font-size:12px;margin-top:6px}.w-sort-record-line>span:first-child{flex:1;min-width:0}@media(max-width:1100px){.w-sort-layout{grid-template-columns:minmax(0,1fr)}}
+
+.pick-stock-error { color: var(--w-bad-text); white-space: normal; }
+.pick-field-label { display: block; color: var(--w-text-2); font-size: 12px; margin-bottom: 4px; }
+@media (max-width: 800px) {
+  .w-sort-heading, .w-location-action { flex-wrap: wrap; }
+  .w-location-action summary { display: list-item; cursor: pointer; }
+  .w-location-code { white-space: normal; overflow-wrap: anywhere; }
+  .w-sort-main :deep(.picking-cards .w-table) { display: block; min-width: 0; }
+  .picking-cards :deep(thead), .picking-cards :deep(colgroup) { display: none; }
+  .picking-cards :deep(tbody) { display: block; }
+  .picking-cards :deep(tbody tr) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    padding: 16px;
+    border-top: 1px solid var(--w-line);
+  }
+  .w-sort-main .picking-cards :deep(.w-table td) {
+    display: block;
+    min-width: 0;
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: start;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .picking-cards :deep(td:nth-child(-n+2)) { grid-column: 1 / -1; }
+  .picking-cards :deep(.w-input) { min-width: 0; }
+}
 </style>

@@ -259,9 +259,11 @@
     "file-upload": "文件上传失败，请稍后重试。",
     "no-found-data": "未找到相关数据，请检查您的查询条件或稍后重试。",
     "empty-items": "请输入要拣货的数量",
+    "sorting-entry-quantity": "请为 {goods} 填写本次分拣数量，或清除该行的批号和异常原因。",
     "empty-sorting-items": "请输入分拣或残损数量",
     "empty-packing-items": "请输入要打包的数量",
     "picking-location-required": "请先为要拣货的商品选择库存仓位",
+    "pick-location-available": "所选库位库存为 {count} 件，请调整数量或更换库位。",
     "picking-location-stock": "拣货数量超过所选仓位的实际库存",
     "check-quantities": "请检查数量是否正确"
   },
@@ -2104,6 +2106,7 @@
     "task-start-process": "任务已开始处理",
     "task-complete": "任务已完成",
     "task-item-complete": "任务项已完成",
+    "save-or-reset-entry": "请先保存或重置本次录入，再操作历史记录。",
     "task-save-changes-before-complete": "请先保存更改再完成任务",
     "task-approved": "任务已批准",
     "op-success": "{operation}{entity}成功",
@@ -4813,6 +4816,9 @@
     }
   },
   "sorting-quantity": {
+    "discard-rows": "放弃已修改的 {count} 行收货更正？",
+    "discard-title": "放弃本次收货更正？",
+    "discard": "放弃更正",
     "edit": "修改数量",
     "title": "收货数量更正",
     "request": "更正数量",

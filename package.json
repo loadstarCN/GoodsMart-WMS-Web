@@ -42,7 +42,7 @@
     "vuetify": "^3.7.2"
   },
   "dependencies": {
-    "@nuxt/image": "^1.9.0",
+    "@nuxt/image": "2.0.0",
     "@nuxtjs/i18n": "^9.3.4",
     "@pinia/nuxt": "^0.5.4",
     "@types/crypto-js": "^4.2.2",

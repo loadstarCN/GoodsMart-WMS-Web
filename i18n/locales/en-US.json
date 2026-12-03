@@ -259,9 +259,11 @@
     "file-upload": "File upload failed. Please try again later.",
     "no-found-data": "No relevant data found. Please check your search criteria or try again later.",
     "empty-items": "Enter a quantity to pick.",
+    "sorting-entry-quantity": "Enter a quantity for {goods} or clear its lot and exception details.",
     "empty-sorting-items": "Enter a sorted or damaged quantity",
     "empty-packing-items": "Enter the quantity to pack",
     "picking-location-required": "Select an inventory location for every item being picked.",
+    "pick-location-available": "Only {count} available at this location. Adjust the quantity or choose another location.",
     "picking-location-stock": "The picked quantity exceeds stock in the selected location.",
     "check-quantities": "Please check the quantities entered. Ensure they are valid and within the allowed range."
   },
@@ -2104,6 +2106,7 @@
     "task-start-process": "Task started",
     "task-complete": "Task completed",
     "task-item-complete": "Task item completed",
+    "save-or-reset-entry": "Save or reset the current entry before changing a saved record.",
     "task-save-changes-before-complete": "Save changes before completing task",
     "task-approved": "Task approved",
     "op-success": "{operation} {entity} successful",
@@ -4813,6 +4816,9 @@
     }
   },
   "sorting-quantity": {
+    "discard-rows": "Discard receipt corrections for {count} changed rows?",
+    "discard-title": "Discard these receipt corrections?",
+    "discard": "Discard corrections",
     "edit": "Edit quantity",
     "title": "Receipt quantity corrections",
     "request": "Correct quantities",

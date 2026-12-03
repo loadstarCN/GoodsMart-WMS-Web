@@ -134,14 +134,31 @@ const resetTask = () => {
     (itemData.value?.asn?.details || []).forEach((item:any) => {
         item.new_sorted_quantity = undefined;
         item.new_damage_quantity = undefined;
-        item.new_rejected_quantity = undefined; item.rejection_reason=''; item.concession_reason='';
+        item.new_rejected_quantity = undefined;
+        item.receiving_lot = null;
+        item.rejection_reason = '';
+        item.concession_reason = '';
     });
 };
+
+const entryQuantityFields = ['new_sorted_quantity', 'new_damage_quantity', 'new_rejected_quantity']
+type ReceiptEntry = {
+  receiving_lot?: { id: number } | null
+  rejection_reason?: string
+  concession_reason?: string
+}
+const hasReceiptNotes = (row: ReceiptEntry) =>
+  !!(row.receiving_lot || row.rejection_reason?.trim() || row.concession_reason?.trim())
 
 const draftDetails = (reviewingOverage = false) => {
   entryError.value = '';
   reasonAttempted.value = true;
   const rows = itemData.value?.asn?.details ?? []
+  const incomplete = rows.find((row: ReceiptEntry) => hasReceiptNotes(row) && !hasTaskEntry([row], entryQuantityFields))
+  if (incomplete) {
+    entryError.value = t('error.sorting-entry-quantity', { goods: incomplete.goods?.code || incomplete.goods?.name || '#' + incomplete.goods_id })
+    return null
+  }
   if (rows.some((row:any) => Number(row.new_rejected_quantity)>0 && !String(row.rejection_reason||'').trim())) {
     entryError.value = t('error.generic-required', { field: t('receiving-exceptions.rejection-reason') });
     return null;
@@ -313,9 +330,10 @@ const completeTask = async (variances?: QuantityDifference[]) => {
     return data;   
 };
 
-const hasUnsavedChanges = computed(() => hasTaskEntry(itemData.value?.asn?.details || [], ['new_sorted_quantity', 'new_damage_quantity','new_rejected_quantity']))
-useUnsavedForm(() => hasUnsavedChanges.value, () => submitting.value || actionBusy.value)
-
+const hasUnsavedChanges = computed(() => {
+  const rows = itemData.value?.asn?.details ?? []
+  return hasTaskEntry(rows, entryQuantityFields) || rows.some(hasReceiptNotes)
+})
 
 async function completeFn() {
   if (!canEdit.value || actionBusy.value || submitting.value) return
@@ -337,7 +355,11 @@ async function completeFn() {
 
 
 // 删除Item
-const deleteDetailItem = async (item_id:Number) => {
+const deleteDetailItem = async (item_id: number) => {
+    if (hasUnsavedChanges.value) {
+        showToast(t('action-results.save-or-reset-entry'), 'warning')
+        return
+    }
     const confirm = await showConfirm(t('action-results.delete-confirm-title'), t('action-results.delete-confirm', { entity: t('common.fields.task-details') }),t('button.confirm'),t('button.cancel'));
     if (confirm) {
         await httpRequest(`/api/warehouse/sorting/${taskId}/details/${item_id}`, {
@@ -362,7 +384,7 @@ const recordToEdit = ref<InstanceType<typeof SortingRecordEditor>['$props']['lin
 function editRecord(line: NonNullable<typeof recordToEdit.value>) {
   if (!canEdit.value || itemData.value?.status !== 'in_progress' || actionBusy.value || submitting.value) return
   if (hasUnsavedChanges.value) {
-    showToast(t('action-results.task-save-changes-before-complete'), 'error')
+    showToast(t('action-results.save-or-reset-entry'), 'warning')
     return
   }
   recordToEdit.value = line
@@ -401,6 +423,25 @@ const canCorrect = computed(() => canEdit.value && correctionSnapshot.value?.bul
 const correctionDraftRows = computed(() => [...(correctionDraft.value?.values() ?? [])].flat())
 const changedCorrections = computed(() => correctionDraftRows.value.filter(row =>
   !row.pending && !sameSortingQuantities(row.after, row.before)))
+
+const correctionDirty = computed(() => !!correctionDraft.value &&
+  (changedCorrections.value.length > 0 || !!correctionReason.value.trim()))
+useUnsavedForm(
+  () => hasUnsavedChanges.value || correctionDirty.value || correctionBusy.value,
+  () => submitting.value || actionBusy.value || correctionBusy.value,
+)
+
+async function cancelCorrection() {
+  if (correctionBusy.value) return
+  if (correctionDirty.value && !await showConfirm(
+    changedCorrections.value.length
+      ? t('sorting-quantity.discard-rows', { count: changedCorrections.value.length })
+      : t('sorting-quantity.discard-title'),
+    t('unsaved-form.message'),
+    t('sorting-quantity.discard'), t('unsaved-form.stay'),
+  )) return
+  closeCorrection()
+}
 
 function draftLot(goodsId: number, lotId: number | null, lotNo: string | null, quantities = emptySortingQuantities) {
   return {
@@ -558,7 +599,7 @@ useHead({title:()=>`SORT-${taskId}`})
   </WField>
   <div class="w-sort-correction-actions">
     <span>{{ t('sorting-quantity.changed-rows', { count: changedCorrections.length }) }}</span>
-    <WButton type="button" :disabled="correctionBusy" @click="closeCorrection">{{ t('button.cancel') }}</WButton>
+    <WButton type="button" :disabled="correctionBusy" @click="cancelCorrection">{{ t('button.cancel') }}</WButton>
     <WButton type="submit" variant="primary" :loading="correctionBusy" :disabled="!canCorrect || !changedCorrections.length || !correctionReason.trim() || !changedCorrections.every(row => validSortingQuantities(row.after))">{{ t('sorting-quantity.submit') }}</WButton>
   </div>
 </form>

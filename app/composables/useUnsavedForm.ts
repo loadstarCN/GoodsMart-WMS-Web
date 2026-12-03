@@ -26,4 +26,5 @@ export const useUnsavedForm = (hasChanges: () => boolean, isSaving: () => boolea
  onBeforeRouteUpdate(guard)
  onMounted(()=>{window.addEventListener('beforeunload',beforeUnload);reloadGuards.set(guard,()=>{reloadApproved=true})})
  onBeforeUnmount(()=>{window.removeEventListener('beforeunload',beforeUnload);reloadGuards.delete(guard)})
+ return guard
 }

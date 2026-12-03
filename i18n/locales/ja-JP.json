@@ -259,9 +259,11 @@
     "file-upload": "ファイルアップロードに失敗しました。後で再試行してください。",
     "no-found-data": "関連データが見つかりません。検索条件を確認するか後で再試行してください。",
     "empty-items": "ピッキング数量を入力してください。",
+    "sorting-entry-quantity": "{goods} の数量を入力するか、入力したロットと例外理由をクリアしてください。",
     "empty-sorting-items": "仕分数または不良数を入力してください",
     "empty-packing-items": "梱包数を入力してください",
     "picking-location-required": "ピッキングする商品の在庫ロケーションを選択してください。",
+    "pick-location-available": "この保管場所の在庫は {count} 個です。数量または保管場所を変更してください。",
     "picking-location-stock": "ピッキング数量が選択したロケーションの実在庫を超えています。",
     "check-quantities": "数量を確認してください。システム数量と実数量が一致しません。"
   },
@@ -2104,6 +2106,7 @@
     "task-start-process": "タスク開始",
     "task-complete": "タスク完了",
     "task-item-complete": "タスク項目完了",
+    "save-or-reset-entry": "保存済みの記録を変更する前に、今回の入力を保存するかリセットしてください。",
     "task-save-changes-before-complete": "タスク完了前に変更を保存",
     "task-approved": "タスク承認済",
     "op-success": "{entity}の{operation}成功",
@@ -4813,6 +4816,9 @@
     }
   },
   "sorting-quantity": {
+    "discard-rows": "変更した {count} 行の入荷数量の訂正を破棄しますか？",
+    "discard-title": "今回の入荷数量の訂正を破棄しますか？",
+    "discard": "訂正を破棄",
     "edit": "数量を編集",
     "title": "入荷数量の訂正",
     "request": "数量を訂正",
